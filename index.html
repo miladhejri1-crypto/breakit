@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1d1b2e">
+<title>بشکن!</title>
+<style>
+:root{--bg:#1d1b2e;--panel:#2a2744;--ink:#f4f1ff;--mute:#9a95c4;--hit:#ffb703;--ok:#4cd488;--bad:#ff5d5d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:Vazirmatn,Tahoma,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;touch-action:manipulation;padding:max(env(safe-area-inset-top),var(--safe-area-inset-top,0px)) 0 max(env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))}
+header{padding:10px 12px 6px;background:var(--panel)}
+.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tool{background:var(--bg);border:2px solid transparent;border-radius:14px;color:var(--ink);font:inherit;padding:6px 0 4px;display:flex;flex-direction:column;align-items:center;position:relative;overflow:hidden}
+.tool b{font-size:30px;line-height:1.2;font-weight:400}
+.tool span{font-size:11px;color:var(--mute)}
+.tool.on{border-color:var(--hit);background:#3a3560}
+.tool .cd{position:absolute;inset:0;background:#0009;transform-origin:bottom;transform:scaleY(0)}
+.bar{display:flex;justify-content:space-between;align-items:center;padding:8px 4px 0;font-weight:700}
+#score{font-size:22px;color:var(--hit)}
+#name{color:var(--mute);font-size:14px}
+#lv{font-size:14px}
+main{flex:1;position:relative;overflow:hidden}
+#hp{position:absolute;top:10px;left:14px;right:14px;height:14px;background:#0005;border-radius:8px;overflow:hidden}
+#hp i{display:block;height:100%;width:100%;background:var(--ok);border-radius:8px;transition:width .12s,background .2s}
+#prog{position:absolute;top:30px;left:14px;right:14px;height:5px;background:#0004;border-radius:4px;overflow:hidden}
+#prog i{display:block;height:100%;width:0;background:var(--hit);transition:width .3s}
+#combo{position:absolute;top:44px;right:14px;font-weight:900;font-size:20px;color:var(--hit);opacity:0;transition:opacity .2s}
+#item{position:absolute;font-size:96px;line-height:1;cursor:pointer;padding:8px;touch-action:none}
+#item.shake{animation:sh .18s}
+@keyframes sh{20%{transform:translate(-9px,3px) rotate(-6deg)}50%{transform:translate(8px,-3px) rotate(5deg)}80%{transform:translate(-4px,2px) rotate(-2deg)}}
+#item.boom{animation:bm .55s forwards;pointer-events:none}
+@keyframes bm{0%{transform:scale(.6)}40%{transform:scale(1.5)}100%{transform:scale(1.1);opacity:0}}
+.fx{position:absolute;pointer-events:none;font-weight:900;color:var(--hit);font-size:24px;animation:up .7s forwards}
+@keyframes up{to{transform:translateY(-60px);opacity:0}}
+.crack{position:absolute;pointer-events:none;font-size:18px;opacity:.8}
+.sh{position:absolute;width:9px;height:9px;pointer-events:none;animation:sp .75s ease-out forwards}
+@keyframes sp{to{transform:translate(var(--dx),var(--dy)) rotate(var(--r));opacity:0}}
+#ov{position:absolute;inset:0;background:#1d1b2ee8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px;z-index:5}
+#ov.hide{display:none}
+#ov h1{margin:0;font-size:30px}
+#ov p{margin:0;color:var(--mute);line-height:1.8}
+#ov .new{font-size:44px;letter-spacing:8px}
+.btn{font:inherit;font-weight:700;font-size:18px;padding:12px 36px;border:0;border-radius:14px;background:var(--hit);color:#1d1b2e}
+.btn.s{background:transparent;color:var(--mute);font-size:14px;padding:6px}
+@media (prefers-reduced-motion:reduce){#item.shake,.fx,.sh{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="tools" id="tools"></div>
+  <div class="bar"><span id="score">۰</span><span id="name"></span><span id="lv"></span></div>
+</header>
+<main id="field">
+  <div id="hp"><i></i></div>
+  <div id="prog"><i></i></div>
+  <div id="combo"></div>
+  <div id="item"></div>
+  <div id="ov"></div>
+</main>
+<script>
+const TOOLS=[
+ {id:'pin',e:'📌',n:'سوزن',dmg:7,vib:15,cd:0},
+ {id:'hammer',e:'🔨',n:'چکش',dmg:18,vib:35,cd:0},
+ {id:'bat',e:'🏏',n:'چوب',dmg:30,vib:55,cd:350},
+ {id:'bomb',e:'💣',n:'بمب',dmg:110,vib:120,cd:3000}
+];
+const TOTAL=150;
+const lvNeed=l=>l%10==0?1:Math.min(5+Math.floor(l/4),12);
+// شکل: ایموجی|نام|جنس|مرحله‌ی ورود|سختی
+const ITEMS=`🥚|تخم‌مرغ|egg|1|.6
+🍷|لیوان|glass|1|.8
+💡|لامپ|bulb|1|.9
+🥛|لیوان شیر|glass|2|.9
+🍉|هندوانه|fruit|2|1.1
+🎈|بادکنک|balloon|2|.5
+🏺|گلدان|ceramic|3|1.2
+🍾|بطری|glass|3|1.1
+🎂|کیک|fruit|3|1
+🍶|کوزه|ceramic|4|1.2
+⌚|ساعت|metal|4|1.1
+🍪|کلوچه|candy|4|.7
+🪞|آینه|mirror|5|1.3
+📺|تلویزیون|elec|5|1.6
+🧊|یخ|ice|5|1
+📱|گوشی|elec|6|1.1
+🖼️|تابلو|wood|6|1.2
+🍭|آبنبات|candy|6|.8
+🎮|کنسول بازی|elec|7|1.3
+🪟|پنجره|glass|7|1.4
+🔮|گوی جادو|crystal|7|1.2
+💻|لپ‌تاپ|elec|8|1.5
+🔭|تلسکوپ|metal|8|1.4
+🍩|دونات|candy|8|.9
+🏆|جام|metal|10|1.3
+🥂|جام شیشه‌ای|glass|10|1
+📻|رادیو|elec|10|1.2
+🚗|ماشین|metal|12|1.8
+🧪|لوله آزمایش|glass|12|.9
+🎸|گیتار|wood|12|1.3
+🔔|زنگ|metal|14|1.1
+🎻|ویولن|wood|14|1.2
+📷|دوربین|plastic|14|1.2
+💎|الماس|crystal|16|1.6
+⛄|آدم‌برفی|ice|16|1.3
+🍎|سیب|fruit|16|.8
+🧴|شیشه شامپو|plastic|18|.9
+🥁|طبل|wood|18|1.1
+🗿|مجسمه|stone|20|1.8
+🖥️|مانیتور|elec|20|1.5
+🏛️|ستون|stone|22|2
+🎹|پیانو|wood|22|1.7
+🛵|موتور|metal|25|1.6
+🚲|دوچرخه|metal|25|1.3
+🛴|اسکوتر|plastic|25|1.1
+🧨|ترقه|firework|28|.8
+🎆|آتش‌بازی|firework|28|1.2
+🏮|فانوس|plastic|30|.9
+🕰️|ساعت دیواری|wood|30|1.3
+🛸|بشقاب پرنده|metal|35|1.8
+🚀|موشک|metal|35|2
+📡|دیش ماهواره|metal|35|1.5
+🐚|صدف|ceramic|40|1
+🥥|نارگیل|wood|40|1.2
+🍍|آناناس|fruit|40|1.2
+🎷|ساکسیفون|metal|45|1.4
+🎺|ترومپت|metal|45|1.3
+🏰|قلعه|stone|50|2.2
+🗼|برج|metal|50|2.2
+🗽|مجسمه بزرگ|stone|50|2.4
+⛲|فواره|stone|60|1.8
+🚂|قطار|metal|60|2.4
+✈️|هواپیما|metal|60|2.4
+🛁|وان|ceramic|70|1.8
+🚽|توالت|ceramic|70|1.6
+🏠|خانه|wood|80|2.2
+🏢|ساختمان|glass|80|2.6
+🌉|پل|stone|80|2.4
+🚢|کشتی|metal|90|2.8
+🚁|هلیکوپتر|metal|90|2.4
+🛰️|ماهواره|metal|90|2.2
+🌋|آتشفشان|stone|100|3
+🏔️|کوه|stone|100|3
+🌕|ماه|stone|110|3
+🪐|سیاره|ice|110|3
+☄️|ستاره دنباله‌دار|ice|110|2.6
+👑|تاج|crystal|130|3
+🌍|کره زمین|crystal|150|4`.split('\n').map(l=>{const[e,n,m,lv,t]=l.split('|');const hp=Math.round((25+lv*3.2)*t);return{e,n,m,lv:+lv,hp,pts:Math.round(hp/2)}});
+const COL={glass:'#bfe9ff',egg:'#fff3d6',bulb:'#ffe680',ceramic:'#d98c5f',elec:'#8892a6',fruit:'#ff6b81',metal:'#c9ced6',wood:'#a9743f',mirror:'#e8f4ff',ice:'#cdeeff',crystal:'#c9a8ff',balloon:'#ff5d8f',candy:'#ff9ad5',plastic:'#6ec6ff',stone:'#8d8d99',firework:'#ffb703'};
+const $=s=>document.querySelector(s);
+const field=$('#field'),itemEl=$('#item'),hpBar=$('#hp i'),ov=$('#ov');
+const fa=n=>n.toLocaleString('fa-IR');
+const R=(a,b)=>a+Math.random()*(b-a);
+let boss=false,tool=TOOLS[1],cur,hp,maxHp,score=0,level=1,broken=0,need=6,busy=true,lastUse={},combo=0,lastBreak=0,streak=0,lastHit=0;
+try{const s=JSON.parse(localStorage.getItem('brk')||'{}');if(s.level){level=s.level;score=s.score||0}}catch(e){}
+
+/* ---------- صدا ---------- */
+let A,NB;
+let bus;
+function ac(){
+  if(!A){A=new (window.AudioContext||window.webkitAudioContext)();const l=A.sampleRate;NB=A.createBuffer(1,l,l);const d=NB.getChannelData(0);for(let i=0;i<l;i++)d[i]=Math.random()*2-1;
+    bus=A.createGain();const cp=A.createDynamicsCompressor(),rv=A.createConvolver(),wet=A.createGain();
+    const il=Math.floor(l*1.4),ib=A.createBuffer(2,il,l);
+    for(let c=0;c<2;c++){const x=ib.getChannelData(c);for(let i=0;i<il;i++)x[i]=(Math.random()*2-1)*Math.pow(1-i/il,3)}
+    rv.buffer=ib;wet.gain.value=.22;bus.connect(cp);bus.connect(rv);rv.connect(wet);wet.connect(cp);cp.connect(A.destination)}
+  if(A.state==='suspended')A.resume();return A}
+function tone(f,d,type='sine',g=.15,to=null,at=0){try{
+  const a=ac(),t=a.currentTime+at,o=a.createOscillator(),v=a.createGain();
+  o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);
+  v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(.001,t+d);
+  o.connect(v);v.connect(bus);o.start(t);o.stop(t+d+.02)}catch(e){}}
+function noise(d,ft,f,g=.3,to=null,at=0,q=1){try{
+  const a=ac(),t=a.currentTime+at,s=a.createBufferSource(),fl=a.createBiquadFilter(),v=a.createGain();
+  s.buffer=NB;fl.type=ft;fl.frequency.setValueAtTime(f,t);if(to)fl.frequency.exponentialRampToValueAtTime(to,t+d);fl.Q.value=q;
+  v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(.001,t+d);
+  s.connect(fl);fl.connect(v);v.connect(bus);s.start(t,Math.random()*.4);s.stop(t+d+.02)}catch(e){}}
+function tinkles(n,lo,hi,span,g=.07){for(let i=0;i<n;i++)tone(R(lo,hi),R(.1,.3),'sine',g,null,R(0,span))}
+function hitSound(t){
+  const p=1+Math.min(streak,8)*.05;
+  if(t.id==='pin'){tone(2200*p,.05,'square',.07);noise(.03,'highpass',4000,.2)}
+  else if(t.id==='hammer'){tone(170*p,.12,'sine',.4,60);noise(.05,'bandpass',1500,.25)}
+  else if(t.id==='bat'){tone(130*p,.16,'sine',.45,45);noise(.09,'lowpass',2500,.4,300)}
+  else{noise(.9,'lowpass',1000,.9,50);tone(70,.8,'sine',.6,25);noise(.15,'highpass',3000,.3)}
+}
+const crunch=(n,lo,hi,span=.15,g=.25)=>{for(let i=0;i<n;i++)noise(.035,'bandpass',R(lo,hi),g,null,R(0,span),3)};
+const chime=(f,len=.9,g=.12,at=0)=>[1,2.76,5.4].forEach((m,i)=>tone(f*m,len/(i+1),'sine',g/(i+1),null,at));
+const BREAK={
+ glass(){noise(.28,'highpass',3000,.35);noise(.5,'highpass',6000,.08,null,.05);tinkles(9,2500,6500,.45)},
+ mirror(){noise(.3,'highpass',3500,.3);tinkles(14,3000,8000,.7,.06);chime(R(1800,2400),1,.05,.1)},
+ egg(){noise(.12,'bandpass',1800,.4,null,0,2);noise(.25,'lowpass',500,.4,200,.03);tone(180,.15,'sine',.25,60);tone(260,.1,'triangle',.1,90,.05)},
+ bulb(){noise(.05,'highpass',5000,.5);tone(900,.08,'square',.1,200);tinkles(6,3000,7000,.25)},
+ ceramic(){noise(.2,'bandpass',2200,.4,900,0,1.5);noise(.18,'lowpass',900,.4);crunch(5,1000,3000,.2);tinkles(5,1200,2800,.3,.08)},
+ elec(){noise(.3,'bandpass',1500,.4,300);tone(1200,.3,'sawtooth',.1,60);tone(80,.3,'sine',.35,40);crunch(6,2000,6000,.25);tinkles(4,3000,6000,.2)},
+ fruit(){noise(.22,'lowpass',1200,.5,200);tone(140,.22,'sine',.35,50);tone(320,.15,'triangle',.15,80,.03);noise(.15,'bandpass',700,.3,300,.06,2)},
+ metal(){chime(R(500,800),.8,.2);tone(990,.45,'triangle',.12);noise(.1,'highpass',2000,.3);tone(70,.25,'sine',.35,35)},
+ wood(){noise(.16,'bandpass',900,.5,300,0,2);tone(200,.14,'square',.1,90);tone(110,.2,'sine',.3,60);crunch(4,500,1800,.15)},
+ ice(){crunch(9,2500,6500,.2,.3);noise(.3,'lowpass',2500,.3,400);tinkles(6,2800,5500,.3,.06)},
+ crystal(){noise(.06,'highpass',5000,.4);const b=R(900,1300);[1,1.25,1.5,2].forEach((m,i)=>chime(b*m,1.2,.09,i*.07));tinkles(10,3500,8000,.6,.05)},
+ balloon(){noise(.04,'highpass',2000,.7);tone(520,.16,'sine',.3,90);noise(.1,'lowpass',600,.2,150,.03)},
+ candy(){crunch(11,1500,4500,.18,.3);tone(1000,.05,'triangle',.1);tinkles(3,2500,4500,.15,.05)},
+ plastic(){crunch(4,800,2500,.1,.3);tone(300,.09,'square',.1,120);noise(.12,'bandpass',1200,.3,400,0,2)},
+ stone(){noise(.4,'lowpass',700,.7,100);tone(60,.45,'sine',.55,28);crunch(7,300,1400,.25,.3);noise(.25,'bandpass',400,.3,150,.1)},
+ firework(){noise(.6,'lowpass',2200,.7,100);tone(55,.5,'sine',.5,25);crunch(16,2000,7500,.6,.18);tinkles(5,2000,5000,.6,.05)}
+};
+function jingle(notes,step=.09){notes.forEach((f,i)=>tone(f,.28,'triangle',.14,null,i*step))}
+
+/* ---------- ابزارها ---------- */
+const toolsEl=$('#tools');
+TOOLS.forEach(t=>{
+  const b=document.createElement('button');b.className='tool'+(t===tool?' on':'');b.dataset.id=t.id;
+  b.innerHTML=`<b>${t.e}</b><span>${t.n}</span><div class="cd"></div>`;
+  b.onclick=()=>{tool=t;document.querySelectorAll('.tool').forEach(x=>x.classList.toggle('on',x===b));tone(700,.05,'triangle',.1)};
+  toolsEl.appendChild(b);
+});
+function cooldown(t){
+  if(!t.cd)return;const el=document.querySelector(`[data-id=${t.id}] .cd`);
+  el.style.transition='none';el.style.transform='scaleY(1)';
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{el.style.transition=`transform ${t.cd}ms linear`;el.style.transform='scaleY(0)'}));
+}
+
+/* ---------- مرحله ---------- */
+function setLevel(){
+  boss=level%10==0;need=lvNeed(level);broken=0;
+  $('#lv').textContent='مرحله '+fa(level)+' از '+fa(TOTAL)+(boss?' 👹':'');
+  $('#score').textContent=fa(score);
+  $('#prog i').style.width='0';
+}
+function showOv(html){ov.innerHTML=html;ov.classList.remove('hide');busy=true}
+function startScreen(){
+  const news=ITEMS.filter(i=>i.lv===level).map(i=>i.e).join('');
+  const first=level===1&&!score;
+  showOv(`<h1>${first?'بشکن! 💥':'مرحله '+fa(level)}</h1>
+  <p>${boss?'⚠️ مرحله‌ی غول! یه وسیله‌ی غول‌پیکر و خیلی سفت':fa(need)+' وسیله رو بشکن تا مرحله تموم بشه.'}<br>پشت‌سرهم شکستن، امتیاز رو چند برابر می‌کنه.</p>
+  ${news?`<p>وسیله‌ی جدید:</p><div class="new">${news}</div>`:''}
+  <button class="btn" id="go">${first?'شروع':'ادامه'}</button>
+  ${level>1?'<button class="btn s" id="rs">از اول شروع کن</button>':''}`);
+  $('#go').onclick=()=>{ac();ov.classList.add('hide');spawn()};
+  const rs=$('#rs');if(rs)rs.onclick=()=>{level=1;score=0;save();setLevel();startScreen()};
+}
+function save(){try{localStorage.setItem('brk',JSON.stringify({level,score}))}catch(e){}}
+function levelDone(){
+  vib([80,50,80,50,200]);
+  if(level>=TOTAL){
+    jingle([523,659,784,1047,1319,1568,2093],.12);
+    showOv(`<h1>تبریک! 🏆</h1><p>هر ۱۵۰ مرحله رو تموم کردی!<br>امتیاز نهایی: ${fa(score)}</p><button class="btn" id="nx">بازی از اول</button>`);
+    $('#nx').onclick=()=>{level=1;score=0;save();setLevel();startScreen()};return}
+  jingle([523,659,784,1047,1319]);
+  level++;save();const nb=level%10==0;
+  const news=ITEMS.filter(i=>i.lv===level).map(i=>i.e).join('');
+  showOv(`<h1>مرحله تموم شد! ⭐</h1><p>امتیاز: ${fa(score)}</p>
+  ${nb?'<p>⚠️ مرحله‌ی بعد غول داره!</p>':''}
+  ${news?`<p>وسیله‌ی جدید مرحله‌ی بعد:</p><div class="new">${news}</div>`:''}
+  <button class="btn" id="nx">مرحله ${fa(level)}</button>`);
+  $('#nx').onclick=()=>{setLevel();ov.classList.add('hide');spawn()};
+}
+function spawn(){
+  const pool=ITEMS.filter(i=>i.lv<=level);
+  if(boss){const t=[...pool].sort((a,b)=>b.lv-a.lv).slice(0,2);cur=t[Math.floor(Math.random()*t.length)]}
+  else{const w=pool.map(i=>i.lv>=level-4?3:1);let r=Math.random()*w.reduce((a,b)=>a+b),k=0;while(r>w[k]){r-=w[k];k++}cur=pool[k]}
+  maxHp=hp=Math.round(cur.hp*(1+.015*(level-1))*(boss?4:1));
+  itemEl.className='';itemEl.textContent=cur.e;itemEl.style.opacity=1;itemEl.style.fontSize=boss?'150px':'96px';
+  document.querySelectorAll('.crack').forEach(c=>c.remove());
+  const W=field.clientWidth,H=field.clientHeight,s=boss?170:112;
+  itemEl.style.left=R(10,W-s-10)+'px';itemEl.style.top=R(60,H-s-20)+'px';
+  $('#name').textContent=cur.n;setHp();busy=false;
+}
+function setHp(){
+  const p=Math.max(0,hp/maxHp*100);hpBar.style.width=p+'%';
+  hpBar.style.background=p>50?'var(--ok)':p>25?'var(--hit)':'var(--bad)';
+}
+
+/* ---------- افکت ---------- */
+function vib(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+function floatText(txt,x,y){
+  const f=document.createElement('div');f.className='fx';f.textContent=txt;f.style.left=x+'px';f.style.top=y+'px';
+  field.appendChild(f);setTimeout(()=>f.remove(),700);
+}
+function shards(x,y,col,n=14){
+  for(let i=0;i<n;i++){
+    const s=document.createElement('div');s.className='sh';s.style.background=col;
+    s.style.left=x+'px';s.style.top=y+'px';
+    const a=R(0,6.28),d=R(60,170);
+    s.style.setProperty('--dx',Math.cos(a)*d+'px');s.style.setProperty('--dy',Math.sin(a)*d+60+'px');s.style.setProperty('--r',R(-540,540)+'deg');
+    s.style.clipPath='polygon(0 0,100% 30%,40% 100%)';
+    field.appendChild(s);setTimeout(()=>s.remove(),800);
+  }
+}
+
+/* ---------- ضربه ---------- */
+itemEl.addEventListener('pointerdown',e=>{
+  if(busy)return;const now=Date.now();
+  if(tool.cd&&lastUse[tool.id]&&now-lastUse[tool.id]<tool.cd){tone(120,.06,'sawtooth',.08);return}
+  lastUse[tool.id]=now;cooldown(tool);
+  streak=now-lastHit<700?streak+1:0;lastHit=now;
+  const dmg=Math.round(tool.dmg*(1+.025*(level-1))*R(.85,1.15));hp-=dmg;setHp();
+  const r=field.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  floatText('-'+fa(dmg),x-10,y-20);
+  const c=document.createElement('div');c.className='crack';c.textContent=tool.id==='pin'?'·':'⚡';
+  c.style.left=x-8+'px';c.style.top=y-8+'px';field.appendChild(c);
+  itemEl.classList.remove('shake');void itemEl.offsetWidth;itemEl.classList.add('shake');
+  hitSound(tool);
+  if(hp<=0)breakIt(x,y);else vib(tool.vib);
+});
+function breakIt(x,y){
+  busy=true;const now=Date.now();
+  combo=now-lastBreak<4000?Math.min(combo+1,5):1;lastBreak=now;
+  const pts=Math.round(cur.pts*(1+level*.05))*combo*(boss?10:1);score+=pts;broken++;
+  itemEl.textContent='💥';itemEl.className='boom';
+  BREAK[cur.m]();if(tool.id==='bomb')hitSound(tool);
+  tone(880+combo*110,.3,'sine',.12,null,.14);
+  shards(x,y,COL[cur.m]);shards(x,y,'#fff',6);
+  vib([60,40,120,40,200]);
+  $('#score').textContent=fa(score);$('#prog i').style.width=broken/need*100+'%';
+  floatText('+'+fa(pts),parseFloat(itemEl.style.left)+20,parseFloat(itemEl.style.top));
+  const cb=$('#combo');if(combo>1){cb.textContent='×'+fa(combo)+' 🔥';cb.style.opacity=1}
+  setTimeout(()=>{if(Date.now()-lastBreak>=3900){cb.style.opacity=0}},4000);
+  setTimeout(()=>{broken>=need?levelDone():spawn()},750);
+}
+setLevel();startScreen();
+</script>
+</body>
+</html>
